@@ -43,7 +43,7 @@
           <input class="form-control form-control-lg" name="identifier" required placeholder="请输入学号或工号" {% if activity.status != 'active' %}disabled{% endif %}>
           <small class="form-text d-block mb-3">仅核对姓名和学号/工号。如信息无法核验，请联系现场工作人员更新名单信息。</small>
           <label class="form-label">备注 <small>（选填）</small></label>
-          <textarea class="form-control" name="note" rows="2" maxlength="200" placeholder="特殊情况可在此处填写，如非本人领取，自行返回等" {% if activity.status != 'active' %}disabled{% endif %}></textarea>
+          <textarea class="form-control" name="note" rows="2" maxlength="200" placeholder="特殊情况可在此处填写，如由XXX代领，自行返回等" {% if activity.status != 'active' %}disabled{% endif %}></textarea>
           {% if activity.location_check_enabled %}
           <button class="btn btn-success btn-lg w-100 sign-button" type="button" id="continueToLocation" {% if activity.status != 'active' %}disabled{% endif %}>
             {% if activity.status == 'active' %}下一步：位置核验{% else %}当前不可签到{% endif %}
