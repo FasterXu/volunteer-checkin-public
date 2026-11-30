@@ -435,6 +435,7 @@ PUBLIC_ENDPOINTS = {
     "observer_participants_api",
     "observer_export_results",
     "observer_verify_credential",
+    "health",
     "healthz",
     "static",
     "login",
@@ -583,11 +584,28 @@ def logout():
     return redirect(url_for("login"))
 
 
+def database_health_response():
+    with get_db() as db:
+        db.execute("SELECT id FROM activities ORDER BY id DESC LIMIT 1").fetchone()
+    response = jsonify(
+        {
+            "ok": True,
+            "database": "reachable",
+            "checked_at": now_text(),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/health")
+def health():
+    return database_health_response()
+
+
 @app.get("/healthz")
 def healthz():
-    with get_db() as db:
-        db.execute("SELECT 1").fetchone()
-    return jsonify({"ok": True})
+    return database_health_response()
 
 
 @app.get("/admin")

@@ -66,6 +66,20 @@ class PositionFieldTest(unittest.TestCase):
         gc.collect()
         cls.temp_dir.cleanup()
 
+    def test_health_endpoint_is_public_and_checks_database(self):
+        os.environ["ADMIN_PASSWORD"] = "test-admin-password"
+        try:
+            response = self.client.get("/health")
+        finally:
+            os.environ.pop("ADMIN_PASSWORD", None)
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["database"], "reachable")
+        self.assertTrue(payload["checked_at"])
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+
     def test_observer_link_is_public_and_read_only(self):
         with self.app_module.get_db() as db:
             activity = db.execute("SELECT * FROM activities WHERE id = 1").fetchone()
