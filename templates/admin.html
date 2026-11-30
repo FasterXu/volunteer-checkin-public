@@ -18,7 +18,7 @@
   {% endwith %}
 
   <div class="row g-4">
-    <aside class="col-lg-3 col-xl-2">
+    <aside class="col-lg-3 col-xl-3">
       <section class="panel sticky-lg-top side-panel">
         <div class="panel-heading d-flex align-items-center justify-content-between">
           <span>活动列表</span>
@@ -98,7 +98,7 @@
       </section>
     </aside>
 
-    <div class="col-lg-9 col-xl-10">
+    <div class="col-lg-9 col-xl-9">
       {% if activity %}
       <section class="panel hero-panel mb-4">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
@@ -250,19 +250,28 @@
         <article class="stat-card rate"><span>签到率</span><strong id="statRate">0%</strong><div class="rate-bar"><i id="rateBar"></i></div></article>
       </div>
 
-      <section class="panel group-summary-panel mb-4">
-        <div class="panel-heading">班次与岗位到岗统计</div>
+      <details class="panel group-summary-panel mb-4" open>
+        <summary class="panel-heading group-summary-heading">
+          <span>班次与岗位到岗统计</span>
+          <span class="group-summary-collapse"><span class="group-summary-collapse-text"></span><i aria-hidden="true">⌄</i></span>
+        </summary>
         <div class="panel-body group-summary-grid">
           <div>
-            <h3>按班次</h3>
+            <div class="group-summary-subheading">
+              <h3>按班次 <span id="shiftSelectionCount"></span></h3>
+              <button class="group-summary-clear" type="button" data-clear-group="shift" hidden>清空选择</button>
+            </div>
             <div class="group-summary-list" id="shiftGroupSummary"><div class="group-summary-empty">正在载入…</div></div>
           </div>
           <div>
-            <h3>按岗位</h3>
+            <div class="group-summary-subheading">
+              <h3>按岗位 <span id="positionSelectionCount"></span></h3>
+              <button class="group-summary-clear" type="button" data-clear-group="position" hidden>清空选择</button>
+            </div>
             <div class="group-summary-list" id="positionGroupSummary"><div class="group-summary-empty">正在载入…</div></div>
           </div>
         </div>
-      </section>
+      </details>
 
       <section class="panel mb-4">
         <div class="panel-heading">名单导入</div>
@@ -288,8 +297,8 @@
             <span>⌕</span>
             <input id="searchInput" class="form-control" placeholder="搜索姓名、学号/工号、班次或岗位">
           </div>
-          <select class="form-select form-select-sm group-filter-select" id="shiftFilter" aria-label="按班次筛选"><option value="">全部班次</option></select>
-          <select class="form-select form-select-sm group-filter-select" id="positionFilter" aria-label="按岗位筛选"><option value="">全部岗位</option></select>
+          <select class="form-select form-select-sm group-filter-select" id="shiftFilter" aria-label="按班次多选筛选"><option value="">选择班次筛选</option></select>
+          <select class="form-select form-select-sm group-filter-select" id="positionFilter" aria-label="按岗位多选筛选"><option value="">选择岗位筛选</option></select>
           <div class="btn-group filter-group" role="group">
             <button class="btn btn-sm btn-outline-secondary active" data-filter="all">全部</button>
             <button class="btn btn-sm btn-outline-success" data-filter="signed">已签到</button>
@@ -305,7 +314,7 @@
               <th data-sort-column="index" aria-sort="none"><button class="table-sort" type="button" data-sort="index">序号 <span aria-hidden="true">↕</span></button></th>
               <th data-sort-column="name" aria-sort="none"><button class="table-sort" type="button" data-sort="name">姓名 <span aria-hidden="true">↕</span></button></th>
               <th data-sort-column="identifier" aria-sort="none"><button class="table-sort" type="button" data-sort="identifier">学号/工号 <span aria-hidden="true">↕</span></button></th>
-              <th class="d-none d-md-table-cell" data-sort-column="phone" aria-sort="none"><button class="table-sort" type="button" data-sort="phone">联系电话 <span aria-hidden="true">↕</span></button></th>
+              <th data-sort-column="phone" aria-sort="none"><button class="table-sort" type="button" data-sort="phone">联系电话 <span aria-hidden="true">↕</span></button></th>
               <th data-sort-column="shift" aria-sort="none"><button class="table-sort" type="button" data-sort="shift">班次 <span aria-hidden="true">↕</span></button></th>
               <th data-sort-column="position" aria-sort="none"><button class="table-sort" type="button" data-sort="position">岗位 <span aria-hidden="true">↕</span></button></th>
               <th data-sort-column="signed_in" aria-sort="none"><button class="table-sort" type="button" data-sort="signed_in">签到状态 <span aria-hidden="true">↕</span></button></th>

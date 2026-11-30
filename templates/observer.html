@@ -37,19 +37,28 @@
     <article class="stat-card rate"><span>签到率</span><strong id="statRate">0%</strong><div class="rate-bar"><i id="rateBar"></i></div></article>
   </div>
 
-  <section class="panel group-summary-panel mb-4">
-    <div class="panel-heading">班次与岗位到岗统计</div>
+  <details class="panel group-summary-panel mb-4" open>
+    <summary class="panel-heading group-summary-heading">
+      <span>班次与岗位到岗统计<small>支持多选；再次点击已选项即可取消</small></span>
+      <span class="group-summary-collapse"><span class="group-summary-collapse-text"></span><i aria-hidden="true">⌄</i></span>
+    </summary>
     <div class="panel-body group-summary-grid">
       <div>
-        <h3>按班次</h3>
+        <div class="group-summary-subheading">
+          <h3>按班次 <span id="shiftSelectionCount"></span></h3>
+          <button class="group-summary-clear" type="button" data-clear-group="shift" hidden>清空选择</button>
+        </div>
         <div class="group-summary-list" id="shiftGroupSummary"><div class="group-summary-empty">正在载入…</div></div>
       </div>
       <div>
-        <h3>按岗位</h3>
+        <div class="group-summary-subheading">
+          <h3>按岗位 <span id="positionSelectionCount"></span></h3>
+          <button class="group-summary-clear" type="button" data-clear-group="position" hidden>清空选择</button>
+        </div>
         <div class="group-summary-list" id="positionGroupSummary"><div class="group-summary-empty">正在载入…</div></div>
       </div>
     </div>
-  </section>
+  </details>
 
   <section class="panel">
     <div class="panel-heading table-heading">
@@ -61,8 +70,8 @@
         <span>⌕</span>
         <input id="searchInput" class="form-control" placeholder="搜索姓名、学号/工号、班次或岗位">
       </div>
-      <select class="form-select form-select-sm group-filter-select" id="shiftFilter" aria-label="按班次筛选"><option value="">全部班次</option></select>
-      <select class="form-select form-select-sm group-filter-select" id="positionFilter" aria-label="按岗位筛选"><option value="">全部岗位</option></select>
+      <select class="form-select form-select-sm group-filter-select" id="shiftFilter" aria-label="按班次多选筛选"><option value="">选择班次筛选</option></select>
+      <select class="form-select form-select-sm group-filter-select" id="positionFilter" aria-label="按岗位多选筛选"><option value="">选择岗位筛选</option></select>
       <div class="btn-group filter-group" role="group">
         <button class="btn btn-sm btn-outline-secondary active" data-filter="all">全部</button>
         <button class="btn btn-sm btn-outline-success" data-filter="signed">已签到</button>

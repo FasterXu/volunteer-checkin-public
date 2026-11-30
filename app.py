@@ -803,7 +803,6 @@ def sign_page(code):
 def submit_sign(code):
     identifier = request.form.get("identifier", "").strip()
     name = request.form.get("name", "").strip()
-    phone = request.form.get("phone", "").strip()
     note = request.form.get("note", "").strip()[:200]
     credential_token_to_show = None
     with get_db() as db:
@@ -818,11 +817,9 @@ def submit_sign(code):
             (activity["id"], identifier),
         ).fetchone()
         if participant is None:
-            flash("名单中未找到该学号/工号，请联系现场管理员。", "danger")
+            flash("学号/工号与名单不一致，请联系现场工作人员更新名单信息。", "danger")
         elif participant["name"].strip().lower() != name.lower():
-            flash("姓名与名单不匹配，请检查后重试。", "danger")
-        elif participant["phone"] and phone and participant["phone"] != phone:
-            flash("手机号与名单不匹配，请检查后重试。", "danger")
+            flash("姓名与名单不一致，请联系现场工作人员更新名单信息。", "danger")
         elif participant["signed_in"]:
             flash(f"{participant['name']} 已完成签到，无需重复操作。", "info")
             if activity["credential_check_enabled"]:
@@ -974,8 +971,8 @@ def participants_api(activity_id):
     get_activity(activity_id)
     status = request.args.get("status", "all")
     search = request.args.get("q", "").strip()
-    shift_filter = request.args.get("shift", "").strip()
-    position_filter = request.args.get("position", "").strip()
+    shift_filter = request.args.getlist("shift")
+    position_filter = request.args.getlist("position")
     return jsonify(
         participant_payload(activity_id, status, search, shift_filter, position_filter)
     )
@@ -1012,8 +1009,36 @@ def group_summary(db, activity_id, field, empty_label):
     ]
 
 
+def normalized_group_filters(values):
+    if isinstance(values, str):
+        values = [values]
+    unique_values = []
+    for value in values or []:
+        normalized = str(value).strip()
+        if normalized and normalized not in unique_values:
+            unique_values.append(normalized)
+        if len(unique_values) >= 100:
+            break
+    return unique_values
+
+
+def add_group_filter_conditions(conditions, params, column, values):
+    values = normalized_group_filters(values)
+    if not values:
+        return
+    clauses = []
+    if "__empty__" in values:
+        clauses.append(f"TRIM({column}) = ''")
+    populated_values = [value for value in values if value != "__empty__"]
+    if populated_values:
+        placeholders = ", ".join("?" for _ in populated_values)
+        clauses.append(f"{column} IN ({placeholders})")
+        params.extend(populated_values)
+    conditions.append(f"({' OR '.join(clauses)})")
+
+
 def participant_payload(
-    activity_id, status="all", search="", shift_filter="", position_filter=""
+    activity_id, status="all", search="", shift_filter=None, position_filter=None
 ):
     conditions = ["activity_id = ?"]
     params = [activity_id]
@@ -1025,12 +1050,8 @@ def participant_payload(
         conditions.append("signed_in = 1 AND attendance_status = 'late'")
     elif status == "exception":
         conditions.append("signed_in = 1 AND attendance_status IN ('late', 'manual')")
-    for column, value in (("shift", shift_filter), ("position", position_filter)):
-        if value == "__empty__":
-            conditions.append(f"TRIM({column}) = ''")
-        elif value:
-            conditions.append(f"{column} = ?")
-            params.append(value)
+    add_group_filter_conditions(conditions, params, "shift", shift_filter)
+    add_group_filter_conditions(conditions, params, "position", position_filter)
     if search:
         conditions.append(
             "(name LIKE ? OR identifier LIKE ? OR phone LIKE ? OR shift LIKE ? OR position LIKE ?)"
@@ -1084,8 +1105,8 @@ def observer_participants_api(token):
     activity = get_observer_activity(token)
     status = request.args.get("status", "all")
     search = request.args.get("q", "").strip()
-    shift_filter = request.args.get("shift", "").strip()
-    position_filter = request.args.get("position", "").strip()
+    shift_filter = request.args.getlist("shift")
+    position_filter = request.args.getlist("position")
     payload = participant_payload(
         activity["id"], status, search, shift_filter, position_filter
     )
@@ -1197,8 +1218,8 @@ def export_results(activity_id):
     return export_response(
         activity,
         status,
-        request.args.get("shift", "").strip(),
-        request.args.get("position", "").strip(),
+        request.args.getlist("shift"),
+        request.args.getlist("position"),
         request.args.get("q", "").strip(),
     )
 
@@ -1210,14 +1231,14 @@ def observer_export_results(token):
     return export_response(
         activity,
         status,
-        request.args.get("shift", "").strip(),
-        request.args.get("position", "").strip(),
+        request.args.getlist("shift"),
+        request.args.getlist("position"),
         request.args.get("q", "").strip(),
     )
 
 
 def export_response(
-    activity, status="all", shift_filter="", position_filter="", search=""
+    activity, status="all", shift_filter=None, position_filter=None, search=""
 ):
     conditions = ["activity_id = ?"]
     params = [activity["id"]]
@@ -1229,12 +1250,8 @@ def export_response(
     }
     if status in status_conditions:
         conditions.append(status_conditions[status])
-    for column, value in (("shift", shift_filter), ("position", position_filter)):
-        if value == "__empty__":
-            conditions.append(f"TRIM({column}) = ''")
-        elif value:
-            conditions.append(f"{column} = ?")
-            params.append(value)
+    add_group_filter_conditions(conditions, params, "shift", shift_filter)
+    add_group_filter_conditions(conditions, params, "position", position_filter)
     if search:
         conditions.append(
             "(name LIKE ? OR identifier LIKE ? OR phone LIKE ? OR shift LIKE ? OR position LIKE ?)"

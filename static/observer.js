@@ -5,6 +5,11 @@
   let participantList = [];
   let sortKey = null;
   let sortDirection = "asc";
+  let latestLoadRequest = 0;
+  const groupSelections = {
+    shift: new Set(),
+    position: new Set()
+  };
 
   const rows = document.getElementById("participantRows");
   const search = document.getElementById("searchInput");
@@ -36,20 +41,30 @@
     document.getElementById("rateBar").style.width = `${summary.rate}%`;
   }
 
-  function syncGroupOptions(select, groups, allLabel) {
-    const selected = select.value;
+  function syncGroupOptions(select, groups, kind, label) {
+    const selectedValues = groupSelections[kind];
     select.innerHTML = "";
-    const allOption = document.createElement("option");
-    allOption.value = "";
-    allOption.textContent = allLabel;
-    select.appendChild(allOption);
+    const promptOption = document.createElement("option");
+    promptOption.value = "";
+    promptOption.textContent = selectedValues.size
+      ? `${label}已选 ${selectedValues.size} 项`
+      : `选择${label}筛选`;
+    promptOption.disabled = true;
+    promptOption.selected = true;
+    select.appendChild(promptOption);
+    if (selectedValues.size) {
+      const clearOption = document.createElement("option");
+      clearOption.value = "__clear__";
+      clearOption.textContent = `清空全部${label}筛选`;
+      select.appendChild(clearOption);
+    }
     groups.forEach(group => {
       const option = document.createElement("option");
       option.value = group.value || "__empty__";
-      option.textContent = `${group.label}（${group.signed}/${group.total}）`;
+      const marker = selectedValues.has(option.value) ? "✓ " : "";
+      option.textContent = `${marker}${group.label}（${group.signed}/${group.total}）`;
       select.appendChild(option);
     });
-    if ([...select.options].some(option => option.value === selected)) select.value = selected;
   }
 
   function renderGroupList(containerId, groups, kind) {
@@ -58,11 +73,11 @@
       container.innerHTML = '<div class="group-summary-empty">暂无分组数据</div>';
       return;
     }
-    const selectedValue = kind === "shift" ? shiftFilter.value : positionFilter.value;
+    const selectedValues = groupSelections[kind];
     container.innerHTML = groups.map(group => {
       const value = group.value || "__empty__";
       return `
-      <button class="group-summary-item ${selectedValue === value ? "active" : ""}" type="button" data-group-kind="${kind}" data-group-value="${escapeHtml(value)}">
+      <button class="group-summary-item ${selectedValues.has(value) ? "active" : ""}" type="button" data-group-kind="${kind}" data-group-value="${escapeHtml(value)}" aria-pressed="${selectedValues.has(value)}">
         <span><strong>${escapeHtml(group.label)}</strong><small>${group.late ? `迟到 ${group.late} 人` : "无迟到"}</small></span>
         <span class="group-attendance"><b>${group.signed}/${group.total}</b><small>${group.rate}%</small></span>
         <i><em style="width:${group.rate}%"></em></i>
@@ -71,18 +86,38 @@
     }).join("");
   }
 
+  function updateGroupSelectionControls(kind) {
+    const count = groupSelections[kind].size;
+    const countLabel = document.getElementById(`${kind}SelectionCount`);
+    const clearButton = document.querySelector(`[data-clear-group="${kind}"]`);
+    countLabel.textContent = count ? `· 已选 ${count} 项` : "";
+    clearButton.hidden = count === 0;
+  }
+
   function updateGroups(groups) {
-    syncGroupOptions(shiftFilter, groups.shifts, "全部班次");
-    syncGroupOptions(positionFilter, groups.positions, "全部岗位");
+    syncGroupOptions(shiftFilter, groups.shifts, "shift", "班次");
+    syncGroupOptions(positionFilter, groups.positions, "position", "岗位");
     renderGroupList("shiftGroupSummary", groups.shifts, "shift");
     renderGroupList("positionGroupSummary", groups.positions, "position");
+    updateGroupSelectionControls("shift");
+    updateGroupSelectionControls("position");
+  }
+
+  function appendGroupFilters(params) {
+    groupSelections.shift.forEach(value => params.append("shift", value));
+    groupSelections.position.forEach(value => params.append("position", value));
+  }
+
+  function toggleGroupSelection(kind, value) {
+    const selectedValues = groupSelections[kind];
+    if (selectedValues.has(value)) selectedValues.delete(value);
+    else selectedValues.add(value);
   }
 
   function updateExportLink() {
     const params = new URLSearchParams();
     if (currentFilter !== "all") params.set("status", currentFilter);
-    if (shiftFilter.value) params.set("shift", shiftFilter.value);
-    if (positionFilter.value) params.set("position", positionFilter.value);
+    appendGroupFilters(params);
     if (search.value.trim()) params.set("q", search.value.trim());
     const query = params.toString();
     exportLink.href = query ? `${config.exportUrl}?${query}` : config.exportUrl;
@@ -186,25 +221,26 @@
   }
 
   async function loadParticipants(showError = false) {
+    const requestId = ++latestLoadRequest;
     const params = new URLSearchParams({
       status: currentFilter,
-      q: search.value.trim(),
-      shift: shiftFilter.value,
-      position: positionFilter.value
+      q: search.value.trim()
     });
+    appendGroupFilters(params);
     try {
       const response = await fetch(`${config.participantsUrl}?${params}`, {
         headers: { "Accept": "application/json" }
       });
       if (!response.ok) throw new Error("载入失败");
       const data = await response.json();
+      if (requestId !== latestLoadRequest) return;
       updateSummary(data.summary);
       updateGroups(data.groups);
       updateExportLink();
       participantList = data.participants;
       renderParticipants(participantList);
     } catch (error) {
-      if (showError) {
+      if (showError && requestId === latestLoadRequest) {
         rows.innerHTML = '<tr><td colspan="11" class="loading-cell text-danger">名单载入失败，请刷新页面重试</td></tr>';
       }
     }
@@ -256,16 +292,26 @@
 
   [shiftFilter, positionFilter].forEach(select => {
     select.addEventListener("change", () => {
+      const kind = select === shiftFilter ? "shift" : "position";
+      if (select.value === "__clear__") groupSelections[kind].clear();
+      else if (select.value) toggleGroupSelection(kind, select.value);
+      select.value = "";
       updateExportLink();
       loadParticipants(true);
     });
   });
 
   document.querySelector(".group-summary-panel").addEventListener("click", event => {
+    const clearButton = event.target.closest("[data-clear-group]");
+    if (clearButton) {
+      groupSelections[clearButton.dataset.clearGroup].clear();
+      updateExportLink();
+      loadParticipants(true);
+      return;
+    }
     const button = event.target.closest("[data-group-kind]");
     if (!button) return;
-    const select = button.dataset.groupKind === "shift" ? shiftFilter : positionFilter;
-    select.value = button.dataset.groupValue;
+    toggleGroupSelection(button.dataset.groupKind, button.dataset.groupValue);
     updateExportLink();
     loadParticipants(true);
   });

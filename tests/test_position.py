@@ -140,6 +140,151 @@ class PositionFieldTest(unittest.TestCase):
         finally:
             os.environ.pop("ADMIN_PASSWORD", None)
 
+    def test_group_filters_support_multi_select_toggle_contract_and_export(self):
+        with self.app_module.get_db() as db:
+            cursor = db.execute(
+                """
+                INSERT INTO activities(name, status, code, observer_token, created_at)
+                VALUES ('多选筛选测试', 'active', 'MULTI01', 'multi-select-observer-token-001', ?)
+                """,
+                (self.app_module.now_text(),),
+            )
+            activity_id = cursor.lastrowid
+            for name, identifier, shift, position in (
+                ("早班引导", "MULTI-001", "早班", "引导岗"),
+                ("晚班后勤", "MULTI-002", "晚班", "后勤岗"),
+                ("夜班引导", "MULTI-003", "夜班", "引导岗"),
+                ("待分组人员", "MULTI-004", "", ""),
+            ):
+                db.execute(
+                    """
+                    INSERT INTO participants(
+                        activity_id, name, identifier, shift, position, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        activity_id,
+                        name,
+                        identifier,
+                        shift,
+                        position,
+                        self.app_module.now_text(),
+                    ),
+                )
+
+        page = self.client.get("/admin", query_string={"activity_id": activity_id})
+        page_html = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('<details class="panel group-summary-panel mb-4" open>', page_html)
+        self.assertIn('data-clear-group="shift"', page_html)
+
+        multi_shift = self.client.get(
+            f"/api/activities/{activity_id}/participants",
+            query_string=[("shift", "早班"), ("shift", "晚班")],
+        ).get_json()["participants"]
+        self.assertEqual(
+            {person["identifier"] for person in multi_shift},
+            {"MULTI-001", "MULTI-002"},
+        )
+
+        combined = self.client.get(
+            f"/api/activities/{activity_id}/participants",
+            query_string=[
+                ("shift", "早班"),
+                ("shift", "晚班"),
+                ("position", "引导岗"),
+            ],
+        ).get_json()["participants"]
+        self.assertEqual(
+            [person["identifier"] for person in combined],
+            ["MULTI-001"],
+        )
+
+        with_empty = self.client.get(
+            f"/api/activities/{activity_id}/participants",
+            query_string=[("shift", "夜班"), ("shift", "__empty__")],
+        ).get_json()["participants"]
+        self.assertEqual(
+            {person["identifier"] for person in with_empty},
+            {"MULTI-003", "MULTI-004"},
+        )
+
+        export_response = self.client.get(
+            f"/activities/{activity_id}/export.csv",
+            query_string=[("shift", "早班"), ("shift", "晚班")],
+        )
+        exported = export_response.get_data(as_text=True)
+        self.assertIn("MULTI-001", exported)
+        self.assertIn("MULTI-002", exported)
+        self.assertNotIn("MULTI-003", exported)
+
+        observer_response = self.client.get(
+            "/observe/multi-select-observer-token-001/participants",
+            query_string=[("position", "引导岗"), ("position", "后勤岗")],
+        )
+        self.assertEqual(observer_response.status_code, 200)
+        self.assertEqual(
+            {person["identifier"] for person in observer_response.get_json()["participants"]},
+            {"MULTI-001", "MULTI-002", "MULTI-003"},
+        )
+
+    def test_signing_verifies_only_name_and_identifier(self):
+        with self.app_module.get_db() as db:
+            cursor = db.execute(
+                """
+                INSERT INTO activities(name, status, code, observer_token, created_at)
+                VALUES ('姓名学工号核验测试', 'active', 'IDENT01', 'identity-only-observer-token-001', ?)
+                """,
+                (self.app_module.now_text(),),
+            )
+            activity_id = cursor.lastrowid
+            db.execute(
+                """
+                INSERT INTO participants(
+                    activity_id, name, identifier, phone, updated_at
+                ) VALUES (?, '核验用户', 'IDENT-001', '13800000000', ?)
+                """,
+                (activity_id, self.app_module.now_text()),
+            )
+
+        page = self.client.get("/sign/IDENT01")
+        page_html = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn('name="phone"', page_html)
+        self.assertIn("仅核对姓名和学号/工号", page_html)
+
+        mismatch = self.client.post(
+            "/sign/IDENT01",
+            data={"name": "错误姓名", "identifier": "IDENT-001"},
+            follow_redirects=True,
+        )
+        self.assertIn("姓名与名单不一致", mismatch.get_data(as_text=True))
+        self.assertIn("更新名单信息", mismatch.get_data(as_text=True))
+
+        unknown_identifier = self.client.post(
+            "/sign/IDENT01",
+            data={"name": "核验用户", "identifier": "IDENT-999"},
+            follow_redirects=True,
+        )
+        self.assertIn("学号/工号与名单不一致", unknown_identifier.get_data(as_text=True))
+
+        signed = self.client.post(
+            "/sign/IDENT01",
+            data={
+                "name": "核验用户",
+                "identifier": "IDENT-001",
+                "phone": "19999999999",
+            },
+        )
+        self.assertEqual(signed.status_code, 302)
+        with self.app_module.get_db() as db:
+            participant = db.execute(
+                "SELECT signed_in, phone FROM participants WHERE activity_id = ?",
+                (activity_id,),
+            ).fetchone()
+        self.assertEqual(participant["signed_in"], 1)
+        self.assertEqual(participant["phone"], "13800000000")
+
     def test_position_migration_import_search_edit_and_export(self):
         with self.app_module.get_db() as db:
             columns = {
@@ -172,6 +317,8 @@ class PositionFieldTest(unittest.TestCase):
         self.assertIn(b'id="editParticipantPosition"', response.data)
         self.assertIn(b'id="copyObserverLink"', response.data)
         admin_html = response.data.decode("utf-8")
+        self.assertIn('class="col-lg-3 col-xl-3"', admin_html)
+        self.assertIn('class="col-lg-9 col-xl-9"', admin_html)
         self.assertIn(
             'class="stat-card danger" data-filter="unsigned" role="button"',
             admin_html,

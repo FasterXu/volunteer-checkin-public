@@ -31,20 +31,19 @@
       <section class="{% if activity.location_check_enabled or activity.passphrase_check_enabled %}checkin-step is-open{% endif %}" id="identityStep">
         {% if activity.location_check_enabled or activity.passphrase_check_enabled %}
         <button class="step-title step-toggle" type="button" id="identityStepToggle" aria-expanded="true" aria-controls="identityStepContent">
-          <span>1</span><div><strong>核验个人信息</strong><small>请填写名单中登记的信息</small></div><b class="step-chevron" aria-hidden="true">−</b>
+          <span>1</span><div><strong>核验个人信息</strong></div><b class="step-chevron" aria-hidden="true">−</b>
         </button>
         {% else %}
-        <div class="step-title"><span>1</span><div><strong>核验个人信息</strong><small>请填写名单中登记的信息</small></div></div>
+        <div class="step-title"><span>1</span><div><strong>核验个人信息</strong></div></div>
         {% endif %}
         <div class="step-content" id="identityStepContent">
           <label class="form-label">姓名</label>
           <input class="form-control form-control-lg" name="name" autocomplete="name" required placeholder="请输入姓名" {% if activity.status != 'active' %}disabled{% endif %}>
           <label class="form-label">学号 / 工号</label>
           <input class="form-control form-control-lg" name="identifier" required placeholder="请输入学号或工号" {% if activity.status != 'active' %}disabled{% endif %}>
-          <label class="form-label">手机号 <small>（名单已登记时用于辅助核验）</small></label>
-          <input class="form-control form-control-lg" name="phone" inputmode="tel" autocomplete="tel" placeholder="选填" {% if activity.status != 'active' %}disabled{% endif %}>
+          <small class="form-text d-block mb-3">仅核对姓名和学号/工号。如信息无法核验，请联系现场工作人员更新名单信息。</small>
           <label class="form-label">备注 <small>（选填）</small></label>
-          <textarea class="form-control" name="note" rows="2" maxlength="200" placeholder="如：现场岗位、特殊情况" {% if activity.status != 'active' %}disabled{% endif %}></textarea>
+          <textarea class="form-control" name="note" rows="2" maxlength="200" placeholder="特殊情况可在此处填写，如非本人领取，自行返回等" {% if activity.status != 'active' %}disabled{% endif %}></textarea>
           {% if activity.location_check_enabled %}
           <button class="btn btn-success btn-lg w-100 sign-button" type="button" id="continueToLocation" {% if activity.status != 'active' %}disabled{% endif %}>
             {% if activity.status == 'active' %}下一步：位置核验{% else %}当前不可签到{% endif %}
@@ -70,7 +69,7 @@
           <div class="location-verification-card">
             <div class="location-symbol" aria-hidden="true">⌖</div>
             <strong>允许浏览器获取当前位置</strong>
-            <p>位置仅用于本次范围判断；系统保存核验结果、距离和精度，不保存原始坐标。</p>
+            <p>位置仅用于本次范围判断；系统不保存原始坐标。</p>
             <div class="location-result" id="locationResult" role="status">尚未开始定位</div>
             <button class="btn btn-outline-success w-100" type="button" id="requestLocation">获取位置并核验</button>
           </div>
