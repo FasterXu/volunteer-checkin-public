@@ -132,6 +132,7 @@ def credential_payload(db, token, activity_id=None):
         "shift": row["shift"],
         "position": row["position"],
         "sign_time": row["sign_time"],
+        "credential_verified_at": row["credential_verified_at"],
         "attendance_status": row["attendance_status"],
         "attendance_status_text": attendance_status_text(row),
         "source": row["source"],
@@ -319,6 +320,7 @@ def init_db():
                 location_accuracy REAL,
                 attendance_status TEXT NOT NULL DEFAULT '',
                 credential_token TEXT NOT NULL DEFAULT '',
+                credential_verified_at TEXT,
                 updated_at TEXT NOT NULL,
                 UNIQUE(activity_id, identifier)
             );
@@ -341,6 +343,7 @@ def init_db():
             "location_accuracy": "REAL",
             "attendance_status": "TEXT NOT NULL DEFAULT ''",
             "credential_token": "TEXT NOT NULL DEFAULT ''",
+            "credential_verified_at": "TEXT",
         }
         for column, definition in participant_migrations.items():
             if column not in participant_columns:
@@ -954,6 +957,15 @@ def verify_credential_response(activity):
     if not token:
         return jsonify({"ok": False, "message": "未识别到有效的签到凭证二维码。"}), 400
     with get_db() as db:
+        # Only the first successful verification writes a timestamp, even for concurrent scans.
+        db.execute(
+            """
+            UPDATE participants SET credential_verified_at = ?
+            WHERE credential_token = ? AND activity_id = ? AND signed_in = 1
+              AND credential_verified_at IS NULL
+            """,
+            (now_text(), token, activity["id"]),
+        )
         credential = credential_payload(db, token, activity["id"])
     if credential is None:
         return jsonify({"ok": False, "message": "该凭证不属于当前活动或凭证不存在。"}), 404
@@ -1137,6 +1149,7 @@ def observer_participants_api(token):
         "signed_in",
         "attendance_status",
         "sign_time",
+        "credential_verified_at",
         "source",
         "note",
         "location_status",

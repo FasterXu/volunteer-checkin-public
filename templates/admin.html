@@ -320,11 +320,12 @@
               <th data-sort-column="signed_in" aria-sort="none"><button class="table-sort" type="button" data-sort="signed_in">签到状态 <span aria-hidden="true">↕</span></button></th>
               <th data-sort-column="attendance_status" aria-sort="none"><button class="table-sort" type="button" data-sort="attendance_status">考勤状态 <span aria-hidden="true">↕</span></button></th>
               <th class="d-none d-sm-table-cell" data-sort-column="sign_time" aria-sort="none"><button class="table-sort" type="button" data-sort="sign_time">签到时间 <span aria-hidden="true">↕</span></button></th>
-              <th data-sort-column="location_status" aria-sort="none"><button class="table-sort" type="button" data-sort="location_status">位置核验 <span aria-hidden="true">↕</span></button></th>
+              {% if activity.location_check_enabled %}<th data-sort-column="location_status" aria-sort="none"><button class="table-sort" type="button" data-sort="location_status">位置核验 <span aria-hidden="true">↕</span></button></th>{% endif %}
+              {% if activity.credential_check_enabled %}<th data-sort-column="credential_verified_at" aria-sort="none"><button class="table-sort" type="button" data-sort="credential_verified_at">二次核验时间 <span aria-hidden="true">↕</span></button></th>{% endif %}
               <th class="d-none d-lg-table-cell" data-sort-column="source_note" aria-sort="none"><button class="table-sort" type="button" data-sort="source_note">来源 / 备注 <span aria-hidden="true">↕</span></button></th>
               <th>操作</th>
             </tr></thead>
-            <tbody id="participantRows"><tr><td colspan="12" class="loading-cell">正在载入名单…</td></tr></tbody>
+            <tbody id="participantRows"><tr><td colspan="{{ 11 + (1 if activity.location_check_enabled else 0) + (1 if activity.credential_check_enabled else 0) }}" class="loading-cell">正在载入名单…</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -371,6 +372,7 @@
 {% if activity %}
 <script>
 window.SIGNIN_CONFIG = {
+  locationEnabled: {{ 'true' if activity.location_check_enabled else 'false' }},
   activityId: {{ activity.id }},
   participantsUrl: {{ url_for('participants_api', activity_id=activity.id)|tojson }},
   toggleUrlPattern: {{ url_for('toggle_participant', participant_id=0)|tojson }},

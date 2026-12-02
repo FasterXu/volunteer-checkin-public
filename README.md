@@ -135,3 +135,34 @@ CSV 推荐使用 UTF-8 编码；系统也会尝试读取常见的 GB18030 编码
 ## 数据备份
 
 所有业务数据保存在 `data/signin.db`。停止应用后复制该文件即可完成备份。恢复时把备份文件放回相同位置。
+
+## Windows 本地定时健康检查
+
+`tools/check_url.ps1` 会访问公网 `/health`，在控制台显示 HTTP 状态、耗时和返回内容，并将相同信息记录到 `%LOCALAPPDATA%\VolunteerCheckin\keepalive.log`。
+
+手工测试一次：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\check_url.ps1
+```
+
+安装每 10 分钟执行一次的 Windows 计划任务，并立即试运行一次：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\install_keepalive_task.ps1 -IntervalMinutes 10 -RunNow
+```
+
+查看最近状态：
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\VolunteerCheckin\keepalive.log" -Tail 20
+Get-ScheduledTaskInfo -TaskName VolunteerCheckinKeepAlive
+```
+
+删除计划任务：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\uninstall_keepalive_task.ps1
+```
+
+本地定时任务依赖电脑处于开机、未休眠、可以联网且当前用户处于登录状态；锁屏不影响执行。若电脑在两次执行之间休眠，Windows 会在恢复后按“尽快运行”设置补执行，但无法代替持续在线的云端监控。

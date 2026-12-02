@@ -1,4 +1,6 @@
 __pycache__/
 .venv/
 data/*.db
+timer_system/data/*.db
+timer_system/tests/.tmp/
 *.pyc

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 
 class PositionFieldTest(unittest.TestCase):
@@ -115,10 +116,10 @@ class PositionFieldTest(unittest.TestCase):
                 'class="stat-card success" data-filter="signed" role="button"',
                 page_html,
             )
-            self.assertEqual(page_html.count('class="table-sort"'), 11)
+            self.assertEqual(page_html.count('class="table-sort"'), 10)
             self.assertIn('id="shiftGroupSummary"', page_html)
             self.assertIn('data-sort="sign_time"', page_html)
-            self.assertIn('data-sort="location_status"', page_html)
+            self.assertNotIn('data-sort="location_status"', page_html)
             self.assertIn('data-sort="source_note"', page_html)
             self.assertNotIn('id="toggleCredentialVerifier"', page_html)
             self.assertNotIn("补签", page_html)
@@ -337,10 +338,10 @@ class PositionFieldTest(unittest.TestCase):
             'class="stat-card danger" data-filter="unsigned" role="button"',
             admin_html,
         )
-        self.assertEqual(admin_html.count('class="table-sort"'), 11)
+        self.assertEqual(admin_html.count('class="table-sort"'), 10)
         self.assertIn('data-sort="shift"', admin_html)
         self.assertIn('data-sort="position"', admin_html)
-        self.assertIn('data-sort="location_status"', admin_html)
+        self.assertNotIn('data-sort="location_status"', admin_html)
         self.assertIn('data-sort="attendance_status"', admin_html)
 
         response = self.client.get(
@@ -540,19 +541,29 @@ class PositionFieldTest(unittest.TestCase):
         self.assertTrue(qr_response.data.startswith(b"\x89PNG"))
 
         full_credential_url = f"https://example.test/credential/{credential_token}"
-        admin_verify = self.client.post(
-            "/api/activities/1/credentials/verify", json={"value": full_credential_url}
-        )
+        self.assertIsNone(participant["credential_verified_at"])
+        first_verified_at = "2026-12-02T10:00:00+08:00"
+        with patch.object(self.app_module, "now_text", return_value=first_verified_at):
+            admin_verify = self.client.post(
+                "/api/activities/1/credentials/verify", json={"value": full_credential_url}
+            )
         self.assertEqual(admin_verify.status_code, 200)
         self.assertTrue(admin_verify.get_json()["ok"])
         self.assertEqual(admin_verify.get_json()["credential"]["identifier"], "CRED-001")
 
-        observer_verify = self.client.post(
-            f"/observe/{observer_token}/credentials/verify",
-            json={"value": credential_token},
-        )
+        self.assertEqual(admin_verify.get_json()["credential"]["credential_verified_at"], first_verified_at)
+        with patch.object(self.app_module, "now_text", return_value="2026-12-02T11:00:00+08:00"):
+            observer_verify = self.client.post(
+                f"/observe/{observer_token}/credentials/verify",
+                json={"value": credential_token},
+            )
         self.assertEqual(observer_verify.status_code, 200)
         self.assertTrue(observer_verify.get_json()["ok"])
+        self.assertEqual(observer_verify.get_json()["credential"]["credential_verified_at"], first_verified_at)
+        for endpoint in ("/api/activities/1/participants", f"/observe/{observer_token}/participants"):
+            people = self.client.get(endpoint).get_json()["participants"]
+            person = next(person for person in people if person["identifier"] == "CRED-001")
+            self.assertEqual(person["credential_verified_at"], first_verified_at)
 
         self.client.post(
             "/activities",
@@ -576,6 +587,7 @@ class PositionFieldTest(unittest.TestCase):
             self.assertIn('id="credentialScanInput"', page_html)
             self.assertIn('id="startCredentialCamera"', page_html)
             self.assertIn("html5-qrcode@2.3.8", page_html)
+            self.assertIn('data-sort="credential_verified_at"', page_html)
 
         self.client.post(
             "/activities/1/edit",
@@ -591,6 +603,9 @@ class PositionFieldTest(unittest.TestCase):
             "/admin", query_string={"activity_id": 1}
         ).get_data(as_text=True)
         self.assertNotIn('id="toggleCredentialVerifier"', disabled_admin_page)
+        self.assertNotIn('data-sort="credential_verified_at"', disabled_admin_page)
+        disabled_observer_page = self.client.get(f"/observe/{observer_token}").get_data(as_text=True)
+        self.assertNotIn('data-sort="credential_verified_at"', disabled_observer_page)
 
         self.client.post(
             "/activities/1/edit",
@@ -618,6 +633,7 @@ class PositionFieldTest(unittest.TestCase):
         self.assertEqual(revoked.status_code, 409)
         self.assertFalse(revoked.get_json()["ok"])
         self.assertIn("已失效", revoked.get_json()["message"])
+        self.assertEqual(revoked.get_json()["credential"]["credential_verified_at"], first_verified_at)
         self.assertIn(
             "凭证已失效", self.client.get(f"/credential/{credential_token}").get_data(as_text=True)
         )

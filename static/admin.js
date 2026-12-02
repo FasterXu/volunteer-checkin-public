@@ -1,5 +1,6 @@
 (() => {
   const config = window.SIGNIN_CONFIG;
+  const columnCount = 11 + Number(Boolean(config.locationEnabled)) + Number(Boolean(config.credentialEnabled));
   let currentFilter = "all";
   let searchTimer;
   let participantCache = new Map();
@@ -170,8 +171,8 @@
       if (sortKey === "source_note") {
         return [entry.person.source, entry.person.note].filter(Boolean).join(" ");
       }
-      if (sortKey === "sign_time") {
-        return entry.person.sign_time ? Date.parse(entry.person.sign_time) : null;
+      if (sortKey === "sign_time" || sortKey === "credential_verified_at") {
+        return entry.person[sortKey] ? Date.parse(entry.person[sortKey]) : null;
       }
       if (sortKey === "signed_in") return Number(Boolean(entry.person.signed_in));
       return entry.person[sortKey] ?? "";
@@ -233,7 +234,7 @@
   function renderParticipants(participants) {
     participantCache = new Map(participants.map(person => [String(person.id), person]));
     if (!participants.length) {
-      rows.innerHTML = '<tr><td colspan="12" class="loading-cell">当前筛选条件下没有人员</td></tr>';
+      rows.innerHTML = `<tr><td colspan="${columnCount}" class="loading-cell">当前筛选条件下没有人员</td></tr>`;
       return;
     }
     rows.innerHTML = sortEntries(participants).map(({ person, sourceIndex }, index) => {
@@ -265,7 +266,8 @@
         <td>${state}</td>
         <td>${attendanceStatusMarkup(person)}</td>
         <td class="d-none d-sm-table-cell">${formatTime(person.sign_time)}</td>
-        <td>${locationCheckMarkup(person)}</td>
+        ${config.locationEnabled ? `<td>${locationCheckMarkup(person)}</td>` : ""}
+        ${config.credentialEnabled ? `<td>${formatTime(person.credential_verified_at)}</td>` : ""}
         <td class="d-none d-lg-table-cell"><div class="source-note">${source}</div></td>
         <td>${action}</td>
       </tr>`;
@@ -290,7 +292,7 @@
       participantList = data.participants;
       renderParticipants(participantList);
     } catch (error) {
-      if (showError && requestId === latestLoadRequest) rows.innerHTML = '<tr><td colspan="12" class="loading-cell text-danger">名单载入失败，请刷新页面重试</td></tr>';
+      if (showError && requestId === latestLoadRequest) rows.innerHTML = `<tr><td colspan="${columnCount}" class="loading-cell text-danger">名单载入失败，请刷新页面重试</td></tr>`;
     }
   }
 

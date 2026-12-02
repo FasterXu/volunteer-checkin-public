@@ -1,5 +1,6 @@
 (() => {
   const config = window.OBSERVER_CONFIG;
+  const columnCount = 10 + Number(Boolean(config.locationEnabled)) + Number(Boolean(config.credentialEnabled));
   let currentFilter = "all";
   let searchTimer;
   let participantList = [];
@@ -132,8 +133,8 @@
       if (sortKey === "source_note") {
         return [entry.person.source, entry.person.note].filter(Boolean).join(" ");
       }
-      if (sortKey === "sign_time") {
-        return entry.person.sign_time ? Date.parse(entry.person.sign_time) : null;
+      if (sortKey === "sign_time" || sortKey === "credential_verified_at") {
+        return entry.person[sortKey] ? Date.parse(entry.person[sortKey]) : null;
       }
       if (sortKey === "signed_in") return Number(Boolean(entry.person.signed_in));
       return entry.person[sortKey] ?? "";
@@ -194,7 +195,7 @@
 
   function renderParticipants(participants) {
     if (!participants.length) {
-      rows.innerHTML = '<tr><td colspan="11" class="loading-cell">当前筛选条件下没有人员</td></tr>';
+      rows.innerHTML = `<tr><td colspan="${columnCount}" class="loading-cell">当前筛选条件下没有人员</td></tr>`;
       return;
     }
     rows.innerHTML = sortEntries(participants).map(({ person, sourceIndex }, index) => {
@@ -214,7 +215,8 @@
         <td>${state}</td>
         <td>${attendanceStatusMarkup(person)}</td>
         <td>${formatTime(person.sign_time)}</td>
-        <td>${locationCheckMarkup(person)}</td>
+        ${config.locationEnabled ? `<td>${locationCheckMarkup(person)}</td>` : ""}
+        ${config.credentialEnabled ? `<td>${formatTime(person.credential_verified_at)}</td>` : ""}
         <td><div class="source-note">${source}</div></td>
       </tr>`;
     }).join("");
@@ -241,7 +243,7 @@
       renderParticipants(participantList);
     } catch (error) {
       if (showError && requestId === latestLoadRequest) {
-        rows.innerHTML = '<tr><td colspan="11" class="loading-cell text-danger">名单载入失败，请刷新页面重试</td></tr>';
+        rows.innerHTML = `<tr><td colspan="${columnCount}" class="loading-cell text-danger">名单载入失败，请刷新页面重试</td></tr>`;
       }
     }
   }
